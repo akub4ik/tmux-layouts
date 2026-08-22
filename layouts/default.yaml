@@ -1,0 +1,7 @@
+# default layout: one session, three windows
+session: work
+root: ~/src
+windows:
+  - editor: nvim .
+  - tests: cargo test --watch
+  - shell: htop
