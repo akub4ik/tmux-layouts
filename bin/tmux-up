@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/yaml.sh
+. "$ROOT/lib/yaml.sh"
+# shellcheck source=lib/layout.sh
+. "$ROOT/lib/layout.sh"
+
+MODE="apply"
+FILE=""
+OVERRIDE=""
+
+usage() {
+  cat <<'EOF'
+tmux-up - versioned tmux layouts
+
+usage: bin/tmux-up [options]
+
+  -f, --file PATH     layout file (default: layouts/default.yaml)
+  -s, --session NAME  override the session name from the file
+  -n, --dry-run       print tmux commands instead of running them
+  -l, --list          list layout files in layouts/ and sessions/
+  -h, --help          show this message
+
+exit codes: 0 ok, 2 bad input, 3 tmux missing
+EOF
+}
+
+die() {
+  printf 'tmux-up: %s\n' "$1" >&2
+  exit 2
+}
+
+list_layouts() {
+  local dir name
+  for dir in layouts sessions; do
+    [ -d "$ROOT/$dir" ] || continue
+    for name in "$ROOT/$dir"/*.yaml; do
+      [ -e "$name" ] || continue
+      printf '%s\t%s\n' "$dir" "$(basename "$name" .yaml)"
+    done
+  done
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -f|--file)
+      [ "$#" -ge 2 ] || die "missing value for $1"
+      FILE="$2"
+      shift 2
+      ;;
+    -s|--session)
+      [ "$#" -ge 2 ] || die "missing value for $1"
+      OVERRIDE="$2"
+      shift 2
+      ;;
+    -n|--dry-run) MODE="dry-run"; shift ;;
+    -l|--list) MODE="list"; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) die "unknown option: $1" ;;
+  esac
+done
+
+if [ "$MODE" = "list" ]; then
+  list_layouts
+  exit 0
+fi
+
+[ -n "$FILE" ] || FILE="$ROOT/layouts/default.yaml"
+[ -r "$FILE" ] || die "cannot read layout: $FILE"
+
+PLAN="$(layout_plan "$FILE" "$OVERRIDE")"
+
+if [ "$MODE" = "dry-run" ]; then
+  printf '%s\n' "$PLAN"
+  exit 0
+fi
+
+command -v tmux >/dev/null 2>&1 || {
+  printf 'tmux-up: tmux not found\n' >&2
+  exit 3
+}
+
+while IFS= read -r line; do
+  [ -n "$line" ] || continue
+  bash -c "$line"
+done <<< "$PLAN"
