@@ -1,0 +1,7 @@
+# ssh bootstrap session, one window per host alias
+session: ssh
+root: ~
+windows:
+  - bastion: ssh bastion
+  - build: ssh build-01
+  - db: ssh db-01
